@@ -1,0 +1,92 @@
+---
+title: "¿Qué cambia en ataque tras una sustitución cuando el equipo va perdiendo?"
+subtitle: "Práctica individual · Programación y Análisis de Datos Deportivos"
+author: "Ronald Snyder Correa Roncancio"
+lang: es
+format: docx
+---
+
+## **1. Título del caso práctico**
+**Cambios ofensivos y calidad de las ocasiones en LaLiga.** Diseño de un análisis sobre el efecto de las sustituciones cuando un equipo va perdiendo.
+
+---
+
+## **2. Objetivo del análisis**
+- **Pregunta a responder:** ¿Cómo cambia el peligro ofensivo (`xG` sin penalti) de un equipo de LaLiga en los diez minutos posteriores a su primer cambio ofensivo cuando va perdiendo, frente a equipos en la misma situación que no hacen cambios en ese momento?
+
+- **Relevancia en el contexto deportivo:** El objetivo es ayudar al cuerpo técnico a revisar si introducir un jugador de ataque desde el banquillo mejora realmente las ocasiones de gol y tener en cuenta que un equipo también puede adelantar líneas por ir por debajo en el marcador. Por eso, en lugar de mirar solo el antes y el después del mismo equipo, compararemos su evolución con la de otros clubes en una situación parecida. El resultado servirá para seleccionar jugadas concretas que revisar en vídeo. El estudio busca **asociaciones** y no relaciones causa-efecto, ya que la decisión del entrenador también depende de factores físicos y tácticos que no siempre aparecen en los datos.
+
+---
+
+## **3. Datos necesarios**
+Para reconstruir con precisión los diez minutos anteriores y posteriores a una sustitución en una temporada completa de Primera División (LaLiga), un marcador final o el `xG` acumulado de los 90 minutos resulta insuficiente. Es necesario combinar tres niveles de información sincronizados mediante claves únicas (`id_partido`, `id_equipo` e `id_jugador`):
+
+- **Variables necesarias:**
+  - **Estadísticas y contexto de partidos:** identificador único del encuentro (`id_partido`), fecha, jornada, equipo local, equipo visitante, condición (local/visitante) y resultado final.
+  - **Alineaciones y perfil de rendimiento individual:** identificador de jugador (`id_jugador`) y de equipo (`id_equipo`), dorsal, posición táctica inicial, condición (titular o suplente) y rol habitual del futbolista (para clasificar si el cambio tiene perfil ofensivo, neutro o defensivo).
+  - **Eventos minuto a minuto (*event data*):** identificador secuencial de cada acción (`id_evento`), periodo, minuto y segundo exactos, equipo ejecutor, tipo de acción (goles válidos, autogoles, tarjetas rojas, sustituciones indicando jugador entrante y saliente, y remates), situación del disparo (jugada abierta, penalti o balón parado) y probabilidad de gol esperado (`xG`) asociada a cada tiro.
+
+- **Fuentes de obtención:**
+  - **API o exportación directa de un proveedor de datos de eventos deportivos** (como StatsBomb, Opta o Wyscout) para obtener los ficheros detallados de eventos con `xG` y alineaciones tácticas, sujeto a disponibilidad y cobertura de la temporada.
+  - **Ficheros oficiales de la competición o descarga tabular directa** (por ejemplo, portales de estadísticas como Football-Data o el calendario oficial de LaLiga) para disponer del listado maestro de encuentros y resultados.
+  - **Extracción web (*web scraping*) o bases de datos auxiliares** como alternativa secundaria para completar las demarcaciones y perfiles tácticos de las plantillas en caso de que el proveedor principal no los incluya.
+
+- **Formato esperado:**
+  - **JSON:** formato habitual en el que los proveedores deportivos entregan los registros detallados de eventos y alineaciones por partido.
+  - **CSV:** formato de texto sencillo esperado para la tabla general de partidos y equivalencias de nombres de clubes.
+  - **Excel (`.xlsx`):** formato previsto para las tablas auxiliares de revisión o clasificación manual de los perfiles de jugadores.
+
+---
+
+## **4. Transformaciones y limpieza**
+Todo el flujo de preparación se plantearía en **R** utilizando los paquetes del `tidyverse` (`readr`, `dplyr`, `tidyr`, `lubridate`) y `jsonlite` para leer los ficheros JSON:
+
+- **Problemas anticipados y soluciones:**
+  - **Importación y duplicados:** Leeríamos los archivos CSV con `readr::read_csv()`, los Excel con `readxl::read_excel()` y los JSON con `jsonlite::fromJSON()`. Revisaríamos los tipos de variables, claves vacías y registros duplicados con `dplyr::distinct()` sobre (`id_partido`, `id_evento`). Si dos filas con el mismo identificador tienen datos distintos, se apartarían para revisarlas antes de seguir.
+  - **Orden del reloj y descanso:** Ordenaríamos todas las acciones por parte, minuto, segundo y secuencia original con `dplyr::arrange()`. Filtraríamos con `dplyr::filter()` para quedarnos solo con la **segunda parte** (a partir del minuto 45) y evitar que el descanso corte la ventana de diez minutos. Con los goles válidos y los autogoles (sumados al equipo beneficiado), reconstruiríamos el marcador previo a cada acción mediante `base::cumsum()`.
+  - **Clasificación de los cambios:** Uniríamos los cambios con las alineaciones mediante `dplyr::left_join()` para identificar qué jugador entra y cuál sale. Consideraríamos cambio ofensivo, por ejemplo, cuando entra un delantero o un mediapunta por un defensa o un mediocentro defensivo. Si hay un doble cambio en la misma pausa, se trataría como una única intervención marcada por separado. Si el rol de alguno de los jugadores no está claro, se documentaría y se excluiría del análisis principal.
+  - **Ventanas y valores nulos (`NA`):** Seleccionaríamos cambios ocurridos entre los **minutos 55 y 80**, con el equipo perdiendo y en igualdad numérica (sin expulsiones previas), asegurando diez minutos completos de reloj antes y después. Si en una ventana hay registro normal de acciones pero ningún tiro, pondríamos `0` en tiros y `xG` con `tidyr::replace_na()`. En cambio, si hubo tiros pero falta su dato de `xG` (`NA`), marcaríamos la ventana como incompleta y la excluiríamos para no distorsionar los resultados.
+- **Variables derivadas (con `dplyr::mutate()`):**
+  - Minuto exacto del cambio y diferencia de goles al inicio del tramo.
+  - Tiros sin penalti y `xG` acumulado sin penalti en los 10 minutos previos (`xG_pre`) y en los 10 minutos posteriores (`xG_post`).
+  - Calidad media por tiro (`xG / tiros`), calculada solo cuando el equipo haya rematado al menos una vez.
+  - `xG` sin penalti concedido al rival en esos mismos diez minutos, para observar si el aumento del peligro ofensivo coincide con más ocasiones concedidas.
+
+---
+
+## **5. Análisis y herramientas**
+- **Métodos estadísticos y diseño de comparación:**
+  - **Unidad de análisis y grupo de control:** Trabajaríamos a nivel de **equipo y partido**, tomando únicamente el **primer cambio ofensivo** que cumpla los requisitos para evitar varias ventanas solapadas del mismo equipo. Para cada cambio (*caso*), buscaríamos un tramo comparable (*control*) en otro partido donde un equipo también vaya perdiendo por la misma diferencia de goles, en la misma condición (local o visitante) y en un minuto parecido, pero sin realizar ningún cambio ofensivo en los diez minutos siguientes. Registraríamos cuántos casos encuentran pareja comparable y cuántos se quedan sin ella.
+  - **Métricas y comprobaciones:** La medida principal será la diferencia entre el `xG` sin penalti de los diez minutos posteriores y el de los diez anteriores (`cambio_xG = xG_post - xG_pre`). Como en tramos cortos suele haber muchos ceros y valores extremos, resumiríamos cada grupo mediante **medianas y rangos intercuartílicos (IQR)** con `dplyr::group_by()` y `dplyr::summarise()`, mostrando siempre el número de partidos (`n()`). Después revisaríamos por separado los tiros y el `xG` por tiro para distinguir si cambia la cantidad de remates, la calidad media o ambas cosas. Como comprobación adicional, repetiríamos el análisis con ventanas de **cinco minutos** y revisaríamos aparte los tramos donde ocurra un gol, una expulsión o un segundo cambio.
+- **Librerías y herramientas:**
+  - **R:** `tidyverse` (`dplyr`, `tidyr`, `readr`, `readxl`, `lubridate`) para limpieza, cruces y resúmenes; `ggplot2` para los gráficos.
+  - **Quarto:** para reunir criterios, resultados y limitaciones en un único informe reproducible.
+- **Uso opcional de un LLM:**
+  - **Justificación:** Utilizaríamos un modelo de lenguaje como apoyo para explicar al cuerpo técnico una tabla de resultados ya calculada y revisada. Toda la selección de ventanas, los cruces y los cálculos se harían previamente en R; el modelo solo redactaría la síntesis final a partir de las cifras cerradas para evitar errores o datos inventados.
+  - **Prompt propuesto:**
+    ```
+    Actúa como analista de rendimiento en fútbol. Con la tabla adjunta, resume en español qué cambió en el xG sin penalti tras la sustitución y cómo se compara con el grupo sin cambio. Usa exclusivamente las cifras suministradas. Indica cuántas observaciones respaldan cada comparación. Distingue asociación de causalidad. Señala cualquier dato ausente y sugiere una secuencia de vídeo que convendría revisar a partir del patrón observado.
+
+    ```
+
+---
+
+## **6. Visualización y comunicación**
+- **Gráficos (con `ggplot2` en R):**
+  - **Línea temporal (`geom_line`):** evolución del peligro ofensivo (`xG` sin penalti) minuto a minuto, desde diez minutos antes hasta diez minutos después del cambio, para comprobar si la mejora empieza tras la sustitución o ya venía de antes.
+  - **Diagrama de cajas (`geom_boxplot`):** comparación del cambio en `xG` entre los equipos que hacen sustitución ofensiva y los equipos que no hacen cambios, para ver si la mejora es habitual o solo ocurre en unos pocos partidos.
+  - **Dispersión (`geom_point`):** relación entre el cambio en el número de tiros y el cambio en el `xG` por tiro, para distinguir si tras el cambio se remata más veces o si se generan ocasiones más claras.
+- **Informe reproducible con Quarto:**
+  - Documento estructurado (`informe.qmd`) con introducción, metodología, resultados visuales, limitaciones y conclusiones.
+  - Código en R, gráficos y tabla de recuento (partidos incluidos y descartados) integrados en el mismo documento, junto con un resumen final de una página para el cuerpo técnico con las jugadas recomendadas para revisar en vídeo.
+
+---
+
+## **7. Gestión del proyecto**
+- **Organización del repositorio:** Estructuraríamos el proyecto con carpetas separadas y rutas relativas para poder abrirlo y renderizarlo desde cualquier ordenador:
+  - `informe.qmd`: documento principal en Quarto con la explicación y los resultados.
+  - `/data`: subcarpetas para los datos originales (`raw`) y los datos limpios (`processed`).
+  - `/scripts`: archivos de código en R separados por fase (`01_importacion.R`, `02_limpieza.R`, `03_analisis.R`).
+  - `/resultados`: tablas resumen y gráficos exportados.
+- **Control de versiones (GitHub):** Crearíamos un repositorio en **GitHub** subiendo los avances mediante *commits* por cada etapa (importación, limpieza, análisis y gráficos) para mantener ordenado el historial del proyecto y evitar subir archivos privados o temporales.
+- **Manejo de errores y logs:** Usaríamos `tryCatch()` en R al leer los ficheros JSON, CSV y Excel para detectar rápido si falta algún archivo o hay un fallo de formato. Además, guardaríamos un registro sencillo (`logs/etl.log`) anotando la fecha de ejecución, el número de filas descartadas en cada filtro y un aviso claro si falta alguna columna obligatoria antes de calcular las métricas.
