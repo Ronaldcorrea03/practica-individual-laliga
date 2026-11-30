@@ -1,0 +1,36 @@
+---
+title: "Cambios ofensivos y calidad de las ocasiones en LaLiga"
+subtitle: "Descripción del caso práctico · Práctica individual"
+author: "Ronald Snyder Correa Roncancio"
+lang: es
+format: docx
+---
+
+## 1. Título del caso práctico
+
+¿Qué cambia en ataque tras una sustitución cuando el equipo va perdiendo?
+
+## 2. Objetivo del análisis
+
+Comparar el peligro ofensivo en los diez minutos anteriores y posteriores al primer cambio ofensivo de un equipo que va perdiendo. Para poner el resultado en contexto, se buscarían tramos de otros partidos con un minuto similar, la misma diferencia de goles y la misma condición de local o visitante, sin un cambio ofensivo en los diez minutos siguientes. La comparación ayudaría al cuerpo técnico a elegir jugadas para revisar en vídeo.
+
+## 3. Datos necesarios
+
+Se necesitarían el calendario y los resultados, las alineaciones y los eventos de cada partido. Para situar el cambio hacen falta el minuto exacto, el jugador que entra, el que sale y el marcador en ese momento. Los tiros deben incluir una estimación de la probabilidad de gol (xG). Se seleccionaría una temporada de LaLiga según la cobertura de los datos.
+
+## 4. Transformaciones y limpieza
+
+Se unirían las tablas mediante los identificadores de partido, equipo y jugador. Se ordenarían las acciones y se comprobarían los duplicados antes de reconstruir el marcador. Un tramo sin tiros se registraría con cero. Si algún tiro carece de xG, el tramo se marcaría como incompleto.
+
+## 5. Análisis y herramientas
+
+Con R se calcularía cuánto varía el xG sin penalti antes y después del cambio. El número de tiros y el xG por tiro servirían para distinguir si el equipo remata más o si encuentra ocasiones más claras. La comparación describe asociaciones. También influyen el rival, el cansancio y otros ajustes tácticos.
+
+## 6. Visualización y comunicación
+
+Se propondrían una línea temporal del xG, un gráfico de cajas para comparar la variación entre grupos y una dispersión para relacionar la cantidad de tiros con su calidad. Cada gráfico iría acompañado de una interpretación breve y del número de partidos incluidos.
+
+## 7. Gestión del proyecto
+
+El informe principal se prepararía en Quarto. El repositorio Git separaría el documento, la documentación de los datos, los futuros scripts y los resultados. Se registraría por qué se descarta cada tramo y se revisarían las claves antes de calcular las métricas.
+
